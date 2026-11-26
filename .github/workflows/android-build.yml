@@ -22,12 +22,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Import Android Studio ZIP
+      - name: Import Android Studio source ZIP
         shell: bash
         run: |
           ZIP_FILE="$(find . -maxdepth 1 -type f -iname '*.zip' -print -quit)"
           if [[ -n "$ZIP_FILE" ]]; then
-            echo "Importing $ZIP_FILE"
+            if ! unzip -Z1 "$ZIP_FILE" | grep -Eq '(^|/)app/build.gradle.kts$'; then
+              echo "::error::The ZIP is not an Android Studio source project. Upload the original סטודיו-אודיו.zip (it must contain app/build.gradle.kts), not a GitHub repository snapshot."
+              exit 1
+            fi
             unzip -oq "$ZIP_FILE" -d .
             rm -f "$ZIP_FILE"
             git config user.name "github-actions[bot]"
@@ -37,6 +40,9 @@ jobs:
               git commit -m "Import Android Studio project sources"
               git push
             fi
+          elif [[ ! -f app/build.gradle.kts ]]; then
+            echo "::error::Android source is missing. Upload the original project ZIP to the repository root."
+            exit 1
           fi
 
       - name: Set up Java
@@ -45,12 +51,18 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK platform
+        run: sdkmanager "platforms;android-36.1" "build-tools;36.0.0"
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
 
-      - name: Create local debug signing key
+      - name: Create temporary debug signing key
         run: |
           keytool -genkeypair -v \
             -keystore debug.keystore \
